@@ -30,3 +30,7 @@ assets/         App images and other static assets
 ```
 
 The dashboard and task examples use local presentation data. Voice capture, persistence, accounts, and backend services are not connected yet.
+
+# ai-voice-task-manager
+
+AI-powered voice task management application
