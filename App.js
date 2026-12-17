@@ -3,6 +3,12 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/AppNavigator';
 import { colors } from './src/constants/theme';
+import { TaskProvider } from './src/state/TaskProvider';
+import { VoiceProvider } from './src/voice/VoiceProvider';
+import { AudioCaptureProvider } from './src/audio/AudioCaptureProvider';
+import { MeetingProvider } from './src/meetings/MeetingProvider';
+import { NotificationProvider } from './src/notifications/NotificationProvider';
+import { ProfileSettingsProvider } from './src/profile/ProfileSettingsProvider';
 
 const navigationTheme = {
   ...DefaultTheme,
@@ -12,10 +18,22 @@ const navigationTheme = {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <NavigationContainer theme={navigationTheme}>
-        <StatusBar style="dark" />
-        <AppNavigator />
-      </NavigationContainer>
+      <ProfileSettingsProvider>
+       <NotificationProvider>
+        <TaskProvider>
+          <AudioCaptureProvider>
+            <VoiceProvider>
+              <MeetingProvider>
+                <NavigationContainer theme={navigationTheme}>
+                  <StatusBar style="auto" />
+                  <AppNavigator />
+                </NavigationContainer>
+              </MeetingProvider>
+            </VoiceProvider>
+          </AudioCaptureProvider>
+        </TaskProvider>
+       </NotificationProvider>
+      </ProfileSettingsProvider>
     </SafeAreaProvider>
   );
 }

@@ -1,22 +1,59 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, Bell, Check, Mic2, Sparkles } from 'lucide-react-native';
+import { ArrowRight, Bell, CalendarDays, Check, Mic2, Sparkles } from 'lucide-react-native';
 import AppHeader from '../components/AppHeader';
 import PrimaryButton from '../components/PrimaryButton';
 import SecondaryButton from '../components/SecondaryButton';
 import TaskCard from '../components/TaskCard';
-import { tasks } from '../constants/mockData';
+import VoiceAssistantEntry from '../components/VoiceAssistantEntry';
+import EmptyState from '../components/EmptyState';
+import useTasks from '../hooks/useTasks';
 import { colors, radii, shadows, spacing, typography } from '../constants/theme';
+import useVoiceAssistant from '../hooks/useVoiceAssistant';
+import VoiceCaptureModal from '../components/VoiceCaptureModal';
+import { useState } from 'react';
+import useNotifications from '../hooks/useNotifications';
+import useProfileSettings from '../hooks/useProfileSettings';
 
 export default function HomeScreen({ navigation }) {
+  const { tasks, toggleTask } = useTasks();
+  const voice = useVoiceAssistant();
+  const { notifications, readIds, dismissedIds } = useNotifications();
+  const { preferences, profile } = useProfileSettings();
+  const [captureVisible, setCaptureVisible] = useState(false);
+  const beginCapture = () => { setCaptureVisible(true); voice.startRecording(); };
+  const dismissCapture = () => { voice.cancelRecording(); setCaptureVisible(false); };
   const completed = tasks.filter((task) => task.completed).length;
+  const activeTasks = tasks.filter((task) => !task.completed).sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt));
+  const todaysTasks = activeTasks.filter((task) => task.dueAt && new Date(task.dueAt).toDateString() === new Date().toDateString());
+  const focusTasks = (todaysTasks.length ? todaysTasks : activeTasks).slice(0, 2);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const progressPercent = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
+  const storedUnreadCount = notifications.filter((item) => {
+    if (item.read || readIds.includes(item.id) || dismissedIds.includes(item.id)) return false;
+    if (!preferences.notificationsEnabled) return false;
+    if (item.type === 'completion') return preferences.completionAlerts;
+    if (item.type === 'suggestion') return preferences.productivitySuggestions;
+    return preferences.taskReminders;
+  }).length;
+  const taskAlertCount = tasks.reduce((count, task) => {
+    if (task.completed || !task.dueAt) return count;
+    const due = new Date(task.dueAt);
+    const ids = [];
+    if (preferences.notificationsEnabled && preferences.taskReminders && task.reminderEnabled && due >= new Date()) ids.push(`task-reminder-${task.id}`);
+    if (preferences.notificationsEnabled && preferences.taskReminders && due < new Date()) ids.push(`task-overdue-${task.id}`);
+    return count + ids.filter((id) => !readIds.includes(id) && !dismissedIds.includes(id)).length;
+  }, 0);
+  const notificationBadgeCount = storedUnreadCount + taskAlertCount;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <AppHeader title="aiva" subtitle="YOUR PERSONAL ASSISTANT" icon={Bell} />
+      <AppHeader title="aiva" subtitle="YOUR PERSONAL ASSISTANT" icon={Bell} actionLabel="Open notifications" actionBadge={notificationBadgeCount} onAction={() => navigation.navigate('Notifications')} secondaryIcon={CalendarDays} secondaryActionLabel="Open calendar" onSecondaryAction={() => navigation.navigate('Calendar')} />
       <View style={styles.greeting}>
         <Text style={styles.date}>YOUR DAY AT A GLANCE</Text>
-        <Text style={styles.headline}>Good morning, Maya <Text style={styles.wave}>✦</Text></Text>
+        <Text style={styles.headline}>{greeting}, {profile.fullName?.split(' ')[0] || 'there'} <Text style={styles.wave}>✦</Text></Text>
         <Text style={styles.subheading}>A fresh day to make progress.</Text>
       </View>
+      <VoiceAssistantEntry onPress={beginCapture} />
       <View style={styles.voiceCard}>
         <View style={styles.voiceDecor} />
         <View style={styles.voiceTopline}>
@@ -25,7 +62,7 @@ export default function HomeScreen({ navigation }) {
         </View>
         <Text style={styles.voiceTitle}>Have a task in mind?</Text>
         <Text style={styles.voiceCopy}>Just say it. We’ll help organize your day.</Text>
-        <PrimaryButton label="Start voice capture" icon={Mic2} onPress={() => {}} tone="light" style={styles.voiceButton} />
+        <PrimaryButton label="Start voice capture" icon={Mic2} onPress={beginCapture} tone="light" style={styles.voiceButton} />
       </View>
       <View style={styles.progressCard}>
         <View style={styles.progressTop}>
@@ -33,17 +70,18 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.progressIcon}><Check color={colors.success} size={18} strokeWidth={2.5} /></View>
         </View>
         <View style={styles.progressBottom}>
-          <View style={styles.track}><View style={[styles.fill, { width: `${Math.round((completed / tasks.length) * 100)}%` }]} /></View>
+          <View style={styles.track}><View style={[styles.fill, { width: `${progressPercent}%` }]} /></View>
           <Text style={styles.progressCount}><Text style={styles.progressStrong}>{completed}</Text>/{tasks.length}</Text>
         </View>
-        <Text style={styles.progressHint}>Tasks completed today</Text>
+        <Text style={styles.progressHint}>Tasks completed</Text>
       </View>
       <View style={styles.sectionHeader}>
         <View><Text style={styles.sectionTitle}>Today’s focus</Text><Text style={styles.sectionCaption}>A little progress goes a long way</Text></View>
         <SecondaryButton label="See all" icon={ArrowRight} onPress={() => navigation.navigate('Tasks')} compact />
       </View>
-      <View style={styles.taskList}>{tasks.slice(0, 2).map((task) => <TaskCard key={task.id} task={task} />)}</View>
+      {focusTasks.length ? <View style={styles.taskList}>{focusTasks.map((task) => <TaskCard key={task.id} task={task} onToggle={toggleTask} />)}</View> : <EmptyState title="Your day is clear" description="Add a task to create your focus plan." action={<SecondaryButton label="Add a task" onPress={() => navigation.navigate('TaskForm', { formKey: Date.now() })} />} />}
       <View style={styles.bottomNote}><Sparkles color={colors.primary} size={15} /><Text style={styles.bottomNoteText}>You’ve got this. One thing at a time.</Text></View>
+      <VoiceCaptureModal visible={captureVisible} onClose={dismissCapture} navigation={navigation} />
     </ScrollView>
   );
 }
